@@ -9,6 +9,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "eas.json"
+      - "tsconfig.json"
       - "android/**"
       - "components/**"
       - "lib/**"
