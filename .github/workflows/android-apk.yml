@@ -41,7 +41,7 @@ jobs:
           BUILD_ID="$(npx eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const builds=JSON.parse(s);if(!builds[0]?.id)process.exit(1);console.log(builds[0].id)})')"
           echo "Downloading EAS build: $BUILD_ID"
           npx eas-cli@latest build:download --build-id "$BUILD_ID" --non-interactive
-          APK_PATH="$(find . -maxdepth 3 -type f -name '*.apk' -not -path './node_modules/*' -print -quit)"
+          APK_PATH="$(find /tmp/runner/eas-cli-nodejs/eas-build-run-cache -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
           cp "$APK_PATH" ./RIVOX.apk
         env:
