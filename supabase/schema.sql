@@ -400,3 +400,8 @@ revoke all on function public.owner_dashboard_stats() from public, anon;
 grant execute on function public.owner_dashboard_stats() to authenticated;
 revoke all on function public.owner_set_user_controls(uuid, boolean, text, text) from public, anon;
 grant execute on function public.owner_set_user_controls(uuid, boolean, text, text) to authenticated;
+
+-- Harden default privileges for future public objects created by migrations as postgres.
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
