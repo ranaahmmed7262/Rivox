@@ -11,6 +11,10 @@ on:
       - "eas.json"
       - "android/**"
       - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,6 +32,19 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       - name: Build APK with EAS
-        run: npx eas-cli@latest build --platform android --profile preview --non-interactive
+        run: npx eas-cli@latest build --platform android --profile preview --non-interactive --wait
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Download APK from EAS
+        run: npx eas-cli@latest build:download --latest --platform android --path ./RIVOX.apk
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rivox-android-${{ github.run_number }}
+          name: RIVOX Android APK ${{ github.run_number }}
+          files: ./RIVOX.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
