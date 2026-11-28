@@ -10,6 +10,9 @@ on:
       - "package-lock.json"
       - "eas.json"
       - "android/**"
+      - "components/**"
+      - "lib/**"
+      - "supabase/**"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -27,6 +30,12 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Security and dependency audit
+        run: npm audit --audit-level=high
+      - name: TypeScript validation
+        run: npm run typecheck
+      - name: Expo configuration diagnostics
+        run: npx expo-doctor
       - name: Link Expo project
         run: npx eas-cli@latest init --force --non-interactive
         env:
