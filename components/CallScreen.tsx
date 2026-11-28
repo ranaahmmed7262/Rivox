@@ -4,7 +4,7 @@ import {
   Text, TouchableOpacity, View,
 } from 'react-native';
 import {
-  AudioSession, LiveKitRoom, RoomAudioRenderer, VideoTrack,
+  AudioSession, LiveKitRoom, VideoTrack,
   isTrackReference, useRoomContext, useTracks,
 } from '@livekit/react-native';
 import { Track } from 'livekit-client';
@@ -99,7 +99,6 @@ export default function CallScreen({
             <Text style={styles.status}>{credentials ? 'Connected to secure call room' : 'Calling… waiting for answer'}</Text>
           </View>
         )}
-        <RoomAudioRenderer />
         <CallControls call={call} onClose={onClose} video={call.call_type === 'video'} />
       </LiveKitRoom>
     </SafeAreaView>
