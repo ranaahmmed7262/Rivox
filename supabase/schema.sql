@@ -233,8 +233,6 @@ create trigger guard_call_session_update
 alter table public.profiles add column if not exists role text not null default 'user';
 alter table public.profiles add column if not exists is_vip boolean not null default false;
 alter table public.profiles add column if not exists bio text not null default '';
-alter table public.profiles add column if not exists phone text;
-alter table public.profiles add column if not exists country_code text;
 alter table public.profiles add column if not exists account_status text not null default 'active';
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check(role in ('user','admin','owner'));
@@ -245,9 +243,8 @@ create or replace function public.handle_new_rivox_user()
 returns trigger language plpgsql security definer set search_path=''
 as $$
 begin
- insert into public.profiles(id,rivox_id,display_name,role,phone,country_code)
- values(new.id,upper(substr(replace(gen_random_uuid()::text,'-',''),1,8)),coalesce(new.raw_user_meta_data->>'display_name',''),
- case when lower(coalesce(new.email,''))='galfar.ranaahmmed@gmail.com' then 'owner' else 'user' end,new.phone,new.raw_user_meta_data->>'country_code');
+ insert into public.profiles(id,rivox_id,display_name,role)
+ values(new.id,upper(substr(replace(gen_random_uuid()::text,'-',''),1,8)),coalesce(new.raw_user_meta_data->>'display_name',''),'user');
  return new;
 end; $$;
 revoke all on function public.handle_new_rivox_user() from public,anon,authenticated;
@@ -344,3 +341,62 @@ drop policy if exists "Conversation members can start calls" on public.call_sess
 create policy "Conversation members can start calls" on public.call_sessions for insert to authenticated with check(private.is_active_rivox_user() and caller_id=(select auth.uid()) and exists(select 1 from public.conversation_members cm where cm.conversation_id=call_sessions.conversation_id and cm.user_id=(select auth.uid())) and exists(select 1 from public.conversation_members cm where cm.conversation_id=call_sessions.conversation_id and cm.user_id=callee_id));
 drop policy if exists "Call participants can update call signaling" on public.call_sessions;
 create policy "Call participants can update call signaling" on public.call_sessions for update to authenticated using(private.is_active_rivox_user() and (caller_id=(select auth.uid()) or callee_id=(select auth.uid()))) with check(private.is_active_rivox_user() and (caller_id=(select auth.uid()) or callee_id=(select auth.uid())));
+
+ 
+-- Final RIVOX security hardening: private contact data and least-privilege grants.
+create table if not exists public.profile_contacts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  phone text,
+  country_code text,
+  updated_at timestamptz not null default now()
+);
+alter table public.profile_contacts enable row level security;
+drop policy if exists "Users can view own contact details" on public.profile_contacts;
+create policy "Users can view own contact details" on public.profile_contacts
+for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "Users can insert own contact details" on public.profile_contacts;
+create policy "Users can insert own contact details" on public.profile_contacts
+for insert to authenticated with check (user_id = (select auth.uid()) and private.is_active_rivox_user());
+drop policy if exists "Users can update own contact details" on public.profile_contacts;
+create policy "Users can update own contact details" on public.profile_contacts
+for update to authenticated using (user_id = (select auth.uid()) and private.is_active_rivox_user())
+with check (user_id = (select auth.uid()) and private.is_active_rivox_user());
+
+create or replace function public.handle_new_rivox_user()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, rivox_id, display_name, role)
+  values (new.id, upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
+          coalesce(new.raw_user_meta_data->>'display_name', ''), 'user');
+  insert into public.profile_contacts(user_id, phone, country_code)
+  values (new.id, new.phone, new.raw_user_meta_data->>'country_code');
+  return new;
+end;
+$$;
+revoke all on function public.handle_new_rivox_user() from public, anon, authenticated;
+
+alter table public.profiles drop column if exists phone;
+alter table public.profiles drop column if exists country_code;
+
+revoke all on table public.profiles from anon, authenticated;
+revoke all on table public.conversations from anon, authenticated;
+revoke all on table public.conversation_members from anon, authenticated;
+revoke all on table public.messages from anon, authenticated;
+revoke all on table public.call_sessions from anon, authenticated;
+revoke all on table public.profile_contacts from anon, authenticated;
+grant select on table public.profiles to authenticated;
+grant update (display_name, bio, avatar_url) on table public.profiles to authenticated;
+grant select, insert on table public.conversations to authenticated;
+grant select, insert on table public.conversation_members to authenticated;
+grant select, insert on table public.messages to authenticated;
+grant select, insert, update on table public.call_sessions to authenticated;
+grant select, insert, update on table public.profile_contacts to authenticated;
+revoke update on table public.call_sessions from authenticated;
+grant update (status) on table public.call_sessions to authenticated;
+
+revoke all on function public.is_conversation_member(uuid) from public, anon, authenticated;
+revoke all on function public.owner_dashboard_stats() from public, anon;
+grant execute on function public.owner_dashboard_stats() to authenticated;
+revoke all on function public.owner_set_user_controls(uuid, boolean, text, text) from public, anon;
+grant execute on function public.owner_set_user_controls(uuid, boolean, text, text) to authenticated;
