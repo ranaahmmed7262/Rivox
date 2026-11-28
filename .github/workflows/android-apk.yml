@@ -30,6 +30,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Apply compatible dependency security patches
+        run: npm audit fix
       - name: Security and dependency audit
         run: npm audit --audit-level=high
       - name: TypeScript validation
