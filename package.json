@@ -22,10 +22,14 @@
     "@livekit/react-native-expo-plugin": "^1.2.0",
     "@livekit/react-native-webrtc": "^150.2.0",
     "expo-dev-client": "~6.0.0",
-    "livekit-client": "^2.20.0"
+    "livekit-client": "^2.20.0",
+    "aes-js": "3.1.2",
+    "expo-secure-store": "~15.0.8",
+    "react-native-get-random-values": "1.11.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "@types/aes-js": "^3.1.4"
   }
 }
