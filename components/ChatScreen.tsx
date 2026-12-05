@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Alert, AppState, FlatList, KeyboardAvoidingView, Platform,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
@@ -24,6 +24,8 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeCall, setActiveCall] = useState<RivoxCall | null>(null);
+  const activeCallRef = useRef<RivoxCall | null>(null);
+  const promptedCallIds = useRef(new Set<string>());
   const [showProfile, setShowProfile] = useState(false);
 
   const loadThreads = useCallback(async () => {
@@ -77,18 +79,74 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   }, [loadThreads, loadContacts]);
 
   useEffect(() => {
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
+
+  useEffect(() => {
+    let alive = true;
+
+    const showIncomingCall = async (call: RivoxCall) => {
+      if (!alive || call.status !== 'ringing' || activeCallRef.current || promptedCallIds.current.has(call.id)) return;
+      promptedCallIds.current.add(call.id);
+      const { data: caller } = await supabase.from('profiles')
+        .select('display_name').eq('id', call.caller_id).maybeSingle();
+      if (!alive || activeCallRef.current) return;
+      Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
+        {
+          text: 'Reject',
+          style: 'destructive',
+          onPress: () => updateRivoxCallStatus(call.id, 'rejected')
+            .catch(error => Alert.alert('RIVOX', error.message)),
+        },
+        {
+          text: 'Accept',
+          onPress: () => {
+            activeCallRef.current = call;
+            setActiveCall(call);
+            updateRivoxCallStatus(call.id, 'accepted').catch(error => {
+              activeCallRef.current = null;
+              setActiveCall(null);
+              Alert.alert('RIVOX', error.message);
+            });
+          },
+        },
+      ], { cancelable: false });
+    };
+
+    // Recover recent ringing calls when Android resumes the app after suspending JS.
+    // This improves foreground recovery but does not replace push for a force-closed app.
+    const recoverRingingCalls = async () => {
+      const cutoff = new Date(Date.now() - 90_000).toISOString();
+      const { data, error } = await supabase.from('call_sessions')
+        .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
+        .eq('callee_id', userId).eq('status', 'ringing')
+        .gte('created_at', cutoff).order('created_at', { ascending: false }).limit(5);
+      if (error) return;
+      for (const call of (data || []) as RivoxCall[]) {
+        await showIncomingCall(call);
+        if (activeCallRef.current) break;
+      }
+    };
+
     const channel = supabase.channel('rivox-incoming-calls-' + userId)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_sessions', filter: 'callee_id=eq.' + userId }, async payload => {
-        const call = payload.new as RivoxCall;
-        if (call.status !== 'ringing' || activeCall) return;
-        const { data: caller } = await supabase.from('profiles').select('display_name').eq('id', call.caller_id).maybeSingle();
-        Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
-          { text: 'Reject', style: 'destructive', onPress: () => updateRivoxCallStatus(call.id, 'rejected').catch(e => Alert.alert('RIVOX', e.message)) },
-          { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => setActiveCall(call)).catch(e => Alert.alert('RIVOX', e.message)) },
-        ], { cancelable: false });
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'call_sessions',
+        filter: 'callee_id=eq.' + userId,
+      }, payload => {
+        void showIncomingCall(payload.new as RivoxCall);
       }).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [userId, activeCall]);
+
+    void recoverRingingCalls();
+    const appStateSubscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void recoverRingingCalls();
+    });
+
+    return () => {
+      alive = false;
+      appStateSubscription.remove();
+      supabase.removeChannel(channel);
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!active) return;
