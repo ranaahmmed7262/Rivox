@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase';
 import CallScreen from './CallScreen';
 import ProfileScreen from './ProfileScreen';
 import { RivoxCall, RivoxCallType, startRivoxCall, updateRivoxCallStatus } from '../lib/calls';
+import { registerRivoxPushToken } from '../lib/pushNotifications';
 
 type Profile = { id: string; display_name: string; rivox_id: string };
 type Message = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
@@ -77,6 +78,14 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [loadThreads, loadContacts]);
+
+  useEffect(() => {
+    let alive = true;
+    registerRivoxPushToken(userId).catch(error => {
+      if (alive) console.warn('RIVOX push registration unavailable:', error);
+    });
+    return () => { alive = false; };
+  }, [userId]);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -197,6 +206,9 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
     try {
       const call = await startRivoxCall(active.id, active.person.id, callType);
       setActiveCall(call);
+      // Push is best-effort; the database call remains authoritative.
+      void supabase.functions.invoke('send-call-notification', { body: { callId: call.id } })
+        .then(({ error }) => { if (error) console.warn('RIVOX call push was not sent:', error.message); });
     } catch (error) {
       Alert.alert('Could not start call', error instanceof Error ? error.message : 'Please try again.');
     } finally { setBusy(false); }
