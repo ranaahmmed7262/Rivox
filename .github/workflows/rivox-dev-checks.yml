@@ -1,0 +1,56 @@
+name: RIVOX Development Checks
+
+on:
+  push:
+    branches:
+      - feature/international-calling-free-wallet
+    paths:
+      - "app.json"
+      - "package.json"
+      - "components/**"
+      - "lib/**"
+      - "supabase/**"
+      - ".github/workflows/rivox-dev-checks.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app.json"
+      - "package.json"
+      - "components/**"
+      - "lib/**"
+      - "supabase/**"
+      - ".github/workflows/rivox-dev-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Expo configuration diagnostics
+        run: npx expo-doctor
+
+      - name: Resolve Expo Android configuration
+        run: npx expo config --platform android --type public
