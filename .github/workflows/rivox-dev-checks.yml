@@ -77,6 +77,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Diagnose Expo template extraction dependencies
+        run: |
+          npm ls tar || true
+          sed -n '165,205p' node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js
+          node -e "console.log(require('./node_modules/tar/package.json').version)"
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
 
