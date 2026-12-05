@@ -6,7 +6,8 @@ create table if not exists public.device_push_tokens (
   platform text not null default 'android' check (platform in ('android','ios')),
   device_label text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint device_push_tokens_user_token_key unique (user_id, expo_push_token)
 );
 
 alter table public.device_push_tokens enable row level security;
