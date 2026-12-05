@@ -2,7 +2,7 @@
 create table if not exists public.device_push_tokens (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  expo_push_token text not null unique,
+  expo_push_token text not null,
   platform text not null default 'android' check (platform in ('android','ios')),
   device_label text,
   created_at timestamptz not null default now(),
