@@ -53,4 +53,4 @@ jobs:
         run: npx expo-doctor
 
       - name: Resolve Expo Android configuration
-        run: npx expo config --platform android --type public
+        run: npx expo config --type public
