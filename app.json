@@ -36,7 +36,15 @@
       ],
       "@config-plugins/react-native-webrtc",
       "expo-updates",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#6C63FF",
+          "defaultChannel": "incoming-calls"
+        }
+      ]
     ],
     "extra": {
       "eas": {
