@@ -49,7 +49,7 @@ export async function registerRivoxPushToken(userId: string): Promise<void> {
     expo_push_token: token,
     platform: Platform.OS,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'expo_push_token' });
+  }, { onConflict: 'user_id,expo_push_token' });
   if (error) throw error;
   registeredToken = token;
 }
