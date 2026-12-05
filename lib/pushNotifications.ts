@@ -18,14 +18,7 @@ let registeredToken: string | null = null;
 export async function registerRivoxPushToken(userId: string): Promise<void> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return;
 
-  const existing = await Notifications.getPermissionsAsync();
-  let status = existing.status;
-  if (status !== 'granted') {
-    const requested = await Notifications.requestPermissionsAsync();
-    status = requested.status;
-  }
-  if (status !== 'granted') return;
-
+  // Android 13+ requires a channel before the system notification permission prompt.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('incoming-calls', {
       name: 'Incoming calls',
@@ -36,6 +29,14 @@ export async function registerRivoxPushToken(userId: string): Promise<void> {
       bypassDnd: false,
     });
   }
+
+  const existing = await Notifications.getPermissionsAsync();
+  let status = existing.status;
+  if (status !== 'granted') {
+    const requested = await Notifications.requestPermissionsAsync();
+    status = requested.status;
+  }
+  if (status !== 'granted') return;
 
   const projectId = Constants.easConfig?.projectId
     ?? Constants.expoConfig?.extra?.eas?.projectId;
