@@ -77,11 +77,22 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Diagnose Expo template extraction dependencies
+      - name: Patch Expo SDK 54 tar stream compatibility
         run: |
-          npm ls tar || true
-          sed -n '165,205p' node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js
-          node -e "console.log(require('./node_modules/tar/package.json').version)"
+          node <<'NODE'
+          const fs = require('fs');
+          const path = 'node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js';
+          let source = fs.readFileSync(path, 'utf8');
+          const oldCall = "(0, _tar().extract)({";
+          const newCall = "(0, _tar().extract)({";
+          if (!source.includes(oldCall)) throw new Error('Expo tar extraction call not found');
+          source = source.replace(
+            /await pipeline\(stream, transformStream, \(0, _tar\(\)\.extract\)\(\{/,
+            "await pipeline(stream, transformStream, (0, _tar().extract)({"
+          );
+          fs.writeFileSync(path, source);
+          NODE
+
       - name: Seed Android native template for Expo SDK 54
         run: |
           git clone --depth 1 --filter=blob:none --sparse --branch sdk-54 https://github.com/expo/expo.git /tmp/expo-sdk54-template
