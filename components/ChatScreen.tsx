@@ -147,9 +147,9 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       if (!alive || call.status !== 'ringing' || activeCallRef.current || promptedCallIds.current.has(call.id)) return;
       promptedCallIds.current.add(call.id);
       const { data: caller } = await supabase.from('profiles')
-        .select('display_name').eq('id', call.caller_id).maybeSingle();
-      if (!alive || activeCallRef.current) return;
-      Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
+        .select('id,display_name,rivox_id').eq('id', call.caller_id).maybeSingle();
+      if (!alive || activeCallRef.current || !caller) return;
+      Alert.alert('Incoming RIVOX call', (caller.display_name || 'A RIVOX user') + ' is calling you.', [
         {
           text: 'Reject',
           style: 'destructive',
@@ -162,6 +162,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
             void updateRivoxCallStatus(call.id, 'accepted').then(() => {
               if (!alive) return;
               activeCallRef.current = call;
+              setActive({ id: call.conversation_id, person: caller });
               setActiveCall(call);
             }).catch(error => Alert.alert('RIVOX', error.message));
           },
