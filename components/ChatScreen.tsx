@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase';
 import CallScreen from './CallScreen';
 import ProfileScreen from './ProfileScreen';
 import { RivoxCall, RivoxCallType, startRivoxCall, updateRivoxCallStatus } from '../lib/calls';
-import { registerRivoxPushToken } from '../lib/pushNotifications';
+import { registerRivoxPushToken, unregisterRivoxPushToken } from '../lib/pushNotifications';
+import * as Notifications from 'expo-notifications';
 
 type Profile = { id: string; display_name: string; rivox_id: string };
 type Message = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
@@ -85,6 +86,43 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       if (alive) console.warn('RIVOX push registration unavailable:', error);
     });
     return () => { alive = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(async response => {
+      const data = response.notification.request.content.data as { type?: string; callId?: string };
+      if (data.type !== 'incoming_call' || !data.callId || activeCallRef.current) return;
+
+      const { data: call, error } = await supabase.from('call_sessions')
+        .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
+        .eq('id', data.callId).eq('callee_id', userId).maybeSingle();
+      if (error || !call || call.status !== 'ringing') return;
+
+      const { data: caller } = await supabase.from('profiles')
+        .select('id,display_name,rivox_id').eq('id', call.caller_id).maybeSingle();
+      if (!caller) return;
+
+      Alert.alert(
+        call.call_type === 'video' ? 'Incoming video call' : 'Incoming voice call',
+        (caller.display_name || 'A RIVOX user') + ' is calling you.',
+        [
+          { text: 'Reject', style: 'destructive', onPress: () => {
+            void updateRivoxCallStatus(call.id, 'rejected')
+              .catch(err => Alert.alert('RIVOX', err.message));
+          }},
+          { text: 'Accept', onPress: () => {
+            void updateRivoxCallStatus(call.id, 'accepted').then(() => {
+              const thread = { id: call.conversation_id, person: caller };
+              activeCallRef.current = call as RivoxCall;
+              setActive(thread);
+              setActiveCall(call as RivoxCall);
+            }).catch(err => Alert.alert('RIVOX', err.message));
+          }},
+        ],
+        { cancelable: false },
+      );
+    });
+    return () => subscription.remove();
   }, [userId]);
 
   useEffect(() => {
