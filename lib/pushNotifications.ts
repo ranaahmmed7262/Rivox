@@ -43,8 +43,6 @@ export async function registerRivoxPushToken(userId: string): Promise<void> {
 
   const tokenResult = await Notifications.getExpoPushTokenAsync({ projectId });
   const token = tokenResult.data;
-  if (registeredToken === token) return;
-
   const { error } = await supabase.from('device_push_tokens').upsert({
     user_id: userId,
     expo_push_token: token,
