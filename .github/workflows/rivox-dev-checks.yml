@@ -82,6 +82,13 @@ jobs:
           npm ls tar || true
           sed -n '165,205p' node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js
           node -e "console.log(require('./node_modules/tar/package.json').version)"
+      - name: Seed Android native template for Expo SDK 54
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse --branch sdk-54 https://github.com/expo/expo.git /tmp/expo-sdk54-template
+          cd /tmp/expo-sdk54-template
+          git sparse-checkout set templates/expo-template-bare-minimum/android
+          cp -R templates/expo-template-bare-minimum/android "$GITHUB_WORKSPACE/android"
+
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
 
