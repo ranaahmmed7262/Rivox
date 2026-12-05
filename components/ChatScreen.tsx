@@ -101,13 +101,11 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
         {
           text: 'Accept',
           onPress: () => {
-            activeCallRef.current = call;
-            setActiveCall(call);
-            updateRivoxCallStatus(call.id, 'accepted').catch(error => {
-              activeCallRef.current = null;
-              setActiveCall(null);
-              Alert.alert('RIVOX', error.message);
-            });
+            void updateRivoxCallStatus(call.id, 'accepted').then(() => {
+              if (!alive) return;
+              activeCallRef.current = call;
+              setActiveCall(call);
+            }).catch(error => Alert.alert('RIVOX', error.message));
           },
         },
       ], { cancelable: false });
