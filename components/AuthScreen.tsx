@@ -98,7 +98,7 @@ export default function AuthScreen({ recoveryMode = false, onRecoveryComplete }:
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const number = country.code + phone.replace(/\\D/g, '');
+  const number = country.code + phone.replace(/\D/g, '');
   const filteredCountries = useMemo(() => {
     const query = countrySearch.trim().toLowerCase();
     if (!query) return countries;
@@ -127,10 +127,10 @@ export default function AuthScreen({ recoveryMode = false, onRecoveryComplete }:
   async function submit() {
     if (password.length < 8) { Alert.alert('Password', 'Use at least 8 characters.'); return; }
     if (mode === 'signup' && !name.trim()) { Alert.alert('Name', 'Enter your name.'); return; }
-    if (method === 'email' && !/^\\S+@\\S+\\.\\S+$/.test(email.trim())) {
+    if (method === 'email' && !/^\S+@\S+\.\S+$/.test(email.trim())) {
       Alert.alert('Email', 'Enter a valid email.'); return;
     }
-    if (method === 'phone' && phone.replace(/\\D/g, '').length < 6) {
+    if (method === 'phone' && phone.replace(/\D/g, '').length < 6) {
       Alert.alert('Phone', 'Enter your mobile number.'); return;
     }
     setBusy(true);
