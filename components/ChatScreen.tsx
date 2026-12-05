@@ -89,18 +89,21 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   }, [userId]);
 
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener(async response => {
+    let alive = true;
+    const handleResponse = async (response: Notifications.NotificationResponse | null) => {
+      if (!response || !alive) return;
       const data = response.notification.request.content.data as { type?: string; callId?: string };
-      if (data.type !== 'incoming_call' || !data.callId || activeCallRef.current) return;
+      if (data.type !== 'incoming_call' || !data.callId || activeCallRef.current || promptedCallIds.current.has(data.callId)) return;
 
       const { data: call, error } = await supabase.from('call_sessions')
         .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
         .eq('id', data.callId).eq('callee_id', userId).maybeSingle();
-      if (error || !call || call.status !== 'ringing') return;
+      if (!alive || error || !call || call.status !== 'ringing') return;
 
       const { data: caller } = await supabase.from('profiles')
         .select('id,display_name,rivox_id').eq('id', call.caller_id).maybeSingle();
-      if (!caller) return;
+      if (!alive || !caller) return;
+      promptedCallIds.current.add(call.id);
 
       Alert.alert(
         call.call_type === 'video' ? 'Incoming video call' : 'Incoming voice call',
@@ -112,6 +115,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
           }},
           { text: 'Accept', onPress: () => {
             void updateRivoxCallStatus(call.id, 'accepted').then(() => {
+              if (!alive) return;
               const thread = { id: call.conversation_id, person: caller };
               activeCallRef.current = call as RivoxCall;
               setActive(thread);
@@ -121,8 +125,15 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
         ],
         { cancelable: false },
       );
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then(response => handleResponse(response))
+      .catch(error => console.warn('RIVOX notification response lookup failed:', error));
+    const subscription = Notifications.addNotificationResponseReceivedListener(response => {
+      void handleResponse(response);
     });
-    return () => subscription.remove();
+    return () => { alive = false; subscription.remove(); };
   }, [userId]);
 
   useEffect(() => {
@@ -252,6 +263,15 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
     } finally { setBusy(false); }
   }
 
+  async function handleSignOut() {
+    try {
+      await unregisterRivoxPushToken();
+    } catch (error) {
+      console.warn('RIVOX push token cleanup failed:', error);
+    }
+    onSignOut();
+  }
+
   async function sendMessage() {
     const body = draft.trim();
     if (!body || !active || busy) return;
@@ -318,7 +338,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       <StatusBar barStyle="light-content" backgroundColor="#090B18" />
       <View style={styles.header}>
         <View><Text style={styles.brand}>RIVOX</Text><Text style={styles.tagline}>Your Voice, Beyond Borders.</Text></View>
-        <View style={{ flexDirection: 'row', gap: 14 }}><TouchableOpacity onPress={() => setShowProfile(true)}><Text style={styles.signOut}>Profile</Text></TouchableOpacity><TouchableOpacity onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></TouchableOpacity></View>
+        <View style={{ flexDirection: 'row', gap: 14 }}><TouchableOpacity onPress={() => setShowProfile(true)}><Text style={styles.signOut}>Profile</Text></TouchableOpacity><TouchableOpacity onPress={handleSignOut}><Text style={styles.signOut}>Sign out</Text></TouchableOpacity></View>
       </View>
       <Text style={styles.heading}>Messages</Text>
       <TextInput value={search} onChangeText={setSearch} placeholder="Find by name or RIVOX ID" placeholderTextColor="#777B91" style={styles.search} autoCapitalize="none" />
