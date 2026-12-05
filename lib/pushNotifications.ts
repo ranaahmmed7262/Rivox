@@ -54,10 +54,22 @@ export async function registerRivoxPushToken(userId: string): Promise<void> {
   registeredToken = token;
 }
 
-export async function unregisterRivoxPushToken(): Promise<void> {
-  if (!registeredToken) return;
+export async function unregisterRivoxPushToken(userId: string): Promise<void> {
+  let token = registeredToken;
+  if (!token) {
+    const projectId = Constants.easConfig?.projectId
+      ?? Constants.expoConfig?.extra?.eas?.projectId;
+    if (projectId) {
+      try {
+        token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+      } catch {
+        // A token may not be available when notification permission was denied.
+      }
+    }
+  }
+  if (!token) return;
   const { error } = await supabase.from('device_push_tokens')
-    .delete().eq('expo_push_token', registeredToken);
+    .delete().eq('user_id', userId).eq('expo_push_token', token);
   if (error) throw error;
   registeredToken = null;
 }
