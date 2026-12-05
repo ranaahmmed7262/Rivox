@@ -189,8 +189,21 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
         event: 'INSERT', schema: 'public', table: 'call_sessions',
         filter: 'callee_id=eq.' + userId,
       }, payload => {
+        // If the app is visible, show the in-app call UI rather than a second alert.
         void showIncomingCall(payload.new as RivoxCall);
       }).subscribe();
+
+    const foregroundSubscription = Notifications.addNotificationReceivedListener(notification => {
+      const data = notification.request.content.data as { type?: string; callId?: string };
+      if (data.type !== 'incoming_call' || !data.callId || AppState.currentState !== 'active') return;
+      void supabase.from('call_sessions')
+        .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
+        .eq('id', data.callId).eq('callee_id', userId).maybeSingle()
+        .then(({ data: call, error }) => {
+          if (error || !call || call.status !== 'ringing' || !alive || activeCallRef.current || promptedCallIds.current.has(call.id)) return;
+          void showIncomingCall(call as RivoxCall);
+        });
+    });
 
     void recoverRingingCalls();
     const appStateSubscription = AppState.addEventListener('change', state => {
@@ -200,6 +213,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
     return () => {
       alive = false;
       appStateSubscription.remove();
+      foregroundSubscription.remove();
       supabase.removeChannel(channel);
     };
   }, [userId]);
