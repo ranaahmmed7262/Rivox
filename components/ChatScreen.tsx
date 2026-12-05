@@ -280,7 +280,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
 
   async function handleSignOut() {
     try {
-      await unregisterRivoxPushToken();
+      await unregisterRivoxPushToken(userId);
     } catch (error) {
       console.warn('RIVOX push token cleanup failed:', error);
     }
