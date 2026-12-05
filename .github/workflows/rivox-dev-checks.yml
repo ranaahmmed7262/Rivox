@@ -54,3 +54,42 @@ jobs:
 
       - name: Resolve Expo Android configuration
         run: npx expo config --type public
+
+  android-preview-apk:
+    name: Build Android preview APK
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rivox-preview-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
