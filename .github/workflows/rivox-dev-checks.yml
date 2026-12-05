@@ -77,32 +77,41 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Patch Expo SDK 54 tar stream compatibility
+      - name: Patch Expo SDK 54 for tar 8 stream API
         run: |
           node <<'NODE'
           const fs = require('fs');
           const path = 'node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js';
           let source = fs.readFileSync(path, 'utf8');
-          const oldCall = "(0, _tar().extract)({";
-          const newCall = "(0, _tar().extract)({";
-          if (!source.includes(oldCall)) throw new Error('Expo tar extraction call not found');
-          source = source.replace(
-            /await pipeline\(stream, transformStream, \(0, _tar\(\)\.extract\)\(\{/,
-            "await pipeline(stream, transformStream, (0, _tar().extract)({"
-          );
+          const pattern = /async function extractNpmTarballAsync\(stream, props\) \{[\s\S]*?\n\}/;
+          const replacement = `async function extractNpmTarballAsync(stream, props) {
+              const { cwd, strip, name, fileList = [], filter } = props;
+              await (0, _dir.ensureDirectoryAsync)(cwd);
+              const hash = _crypto().default.createHash(props.checksumAlgorithm ?? 'md5');
+              const chunks = [];
+              const transformStream = new (_stream()).PassThrough();
+              transformStream.on('data', (chunk) => {
+                  hash.update(chunk);
+                  chunks.push(chunk);
+              });
+              await pipeline(stream, transformStream);
+              const input = _stream().Readable.toWeb(_stream().Readable.from(chunks));
+              await (0, _tar().extract)({
+                  input,
+                  cwd,
+                  filter,
+                  onEntry: (0, _createFileTransform.createEntryResolver)(name),
+                  strip: strip ?? 1
+              }, fileList);
+              return hash.digest('hex');
+          }`;
+          if (!pattern.test(source)) throw new Error('Expo tar extraction function signature not found');
+          source = source.replace(pattern, replacement);
           fs.writeFileSync(path, source);
           NODE
 
-      - name: Seed Android native template for Expo SDK 54
-        run: |
-          git clone --depth 1 --filter=blob:none --sparse --branch sdk-54 https://github.com/expo/expo.git /tmp/expo-sdk54-template
-          cd /tmp/expo-sdk54-template
-          git sparse-checkout set templates/expo-template-bare-minimum/android
-          cp -R templates/expo-template-bare-minimum/android "$GITHUB_WORKSPACE/android"
-
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
-
       - name: Build release APK
         run: |
           cd android
