@@ -143,6 +143,11 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       const call = await startRivoxCall(active.id, active.person.id, callType);
       setActiveCallName(active.person.display_name || 'RIVOX User');
       setActiveCall(call);
+      // Best-effort push for backgrounded devices; realtime signaling remains the in-app fallback.
+      const { error: notificationError } = await supabase.functions.invoke('send-call-notification', {
+        body: { callId: call.id },
+      });
+      if (notificationError) console.warn('RIVOX push notification was not delivered:', notificationError.message);
     } catch (error) {
       Alert.alert('Could not start call', error instanceof Error ? error.message : 'Please try again.');
     } finally { setBusy(false); }
