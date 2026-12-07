@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const tokens = [...new Set((devices || []).map(item => item.expo_push_token)
-      .filter(token => typeof token === "string" && /^Expo(nent)?PushToken\\[[^\\]]+\\]$/.test(token)))];
+      .filter(token => typeof token === "string" && /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token)))];
     if (!tokens.length) return json({ sent: 0, reason: "Recipient has no registered push device." });
 
     const title = call.call_type === "video" ? "Incoming video call" : "Incoming voice call";
