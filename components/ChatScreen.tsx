@@ -24,6 +24,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeCall, setActiveCall] = useState<RivoxCall | null>(null);
+  const [activeCallName, setActiveCallName] = useState('RIVOX User');
   const [showProfile, setShowProfile] = useState(false);
 
   const loadThreads = useCallback(async () => {
@@ -84,7 +85,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
         const { data: caller } = await supabase.from('profiles').select('display_name').eq('id', call.caller_id).maybeSingle();
         Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
           { text: 'Reject', style: 'destructive', onPress: () => updateRivoxCallStatus(call.id, 'rejected').catch(e => Alert.alert('RIVOX', e.message)) },
-          { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => setActiveCall(call)).catch(e => Alert.alert('RIVOX', e.message)) },
+          { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => { setActiveCallName(caller?.display_name || 'RIVOX User'); setActiveCall(call); }).catch(e => Alert.alert('RIVOX', e.message)) },
         ], { cancelable: false });
       }).subscribe();
     return () => { supabase.removeChannel(channel); };
@@ -140,6 +141,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
     setBusy(true);
     try {
       const call = await startRivoxCall(active.id, active.person.id, callType);
+      setActiveCallName(active.person.display_name || 'RIVOX User');
       setActiveCall(call);
     } catch (error) {
       Alert.alert('Could not start call', error instanceof Error ? error.message : 'Please try again.');
@@ -171,7 +173,7 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
 
   if (showProfile) return <ProfileScreen userId={userId} onBack={() => setShowProfile(false)} />;
 
-  if (activeCall) return <CallScreen call={activeCall} displayName={active?.person.display_name || 'RIVOX User'} onClose={() => setActiveCall(null)} />;
+  if (activeCall) return <CallScreen call={activeCall} displayName={activeCallName} onClose={() => { setActiveCall(null); setActiveCallName('RIVOX User'); }} />;
 
   if (active) return (
     <SafeAreaView style={styles.safe}>
