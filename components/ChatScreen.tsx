@@ -4,6 +4,8 @@ import {
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import * as Notifications from 'expo-notifications';
+import { registerRivoxPushToken } from '../lib/pushNotifications';
 import CallScreen from './CallScreen';
 import ProfileScreen from './ProfileScreen';
 import { RivoxCall, RivoxCallType, startRivoxCall, updateRivoxCallStatus } from '../lib/calls';
@@ -67,6 +69,38 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
       .select('id,display_name,rivox_id').neq('id', userId).order('display_name');
     if (error) throw error;
     setContacts(data || []);
+  }, [userId]);
+
+  useEffect(() => {
+    registerRivoxPushToken(userId).catch(error => {
+      console.warn('RIVOX push registration unavailable:', error instanceof Error ? error.message : error);
+    });
+  }, [userId]);
+
+  useEffect(() => {
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(async response => {
+      const data = response.notification.request.content.data as { callId?: string };
+      if (!data?.callId) return;
+      try {
+        const { data: call, error } = await supabase.from('call_sessions')
+          .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
+          .eq('id', data.callId).eq('callee_id', userId).maybeSingle();
+        if (error) throw error;
+        if (!call || call.status !== 'ringing') return;
+        const { data: caller } = await supabase.from('profiles')
+          .select('display_name').eq('id', call.caller_id).maybeSingle();
+        Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
+          { text: 'Reject', style: 'destructive', onPress: () => updateRivoxCallStatus(call.id, 'rejected').catch(e => Alert.alert('RIVOX', e.message)) },
+          { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => {
+            setActiveCallName(caller?.display_name || 'RIVOX User');
+            setActiveCall(call as RivoxCall);
+          }).catch(e => Alert.alert('RIVOX', e.message)) },
+        ], { cancelable: false });
+      } catch (error) {
+        Alert.alert('RIVOX', error instanceof Error ? error.message : 'Could not open this call.');
+      }
+    });
+    return () => responseSubscription.remove();
   }, [userId]);
 
   useEffect(() => {
