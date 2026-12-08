@@ -70,10 +70,23 @@ export default function CallScreen({
     };
   }, [call.id]);
 
+  const closeBeforeConnect = async () => {
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (data.user?.id === call.caller_id && call.status === 'ringing') {
+        await updateRivoxCallStatus(call.id, 'ended');
+      }
+    } catch (error) {
+      Alert.alert('RIVOX Call', error instanceof Error ? error.message : 'Could not close the call session.');
+    } finally {
+      onClose();
+    }
+  };
+
   if (loadingError && !credentials) {
-    return <CallLoading message={loadingError} onClose={onClose} />;
+    return <CallLoading message={loadingError} onClose={closeBeforeConnect} />;
   }
-  if (!credentials) return <CallLoading message="Connecting securely…" onClose={onClose} />;
+  if (!credentials) return <CallLoading message="Connecting securely…" onClose={closeBeforeConnect} />;
 
   return (
     <SafeAreaView style={styles.safe}>

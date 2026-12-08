@@ -13,6 +13,7 @@ RIVOX is an Android-first communication app built with Expo React Native, Supaba
 - [x] One-to-one conversations and realtime message subscriptions
 - [x] LiveKit audio/video calling UI and authenticated token Edge Function
 - [x] Call signaling with incoming in-app accept/reject controls
+- [x] Expo push-token registration and tapped incoming-call notification handling (Android/iOS permission and provider setup still required)
 - [x] Android APK build through EAS Build
 - [x] EAS Update configuration for compatible JavaScript/UI updates
 - [x] GitHub Actions workflow to publish preview-channel OTA updates from main
@@ -51,4 +52,4 @@ The production profile creates an Android App Bundle for Google Play.
 
 ## Testing still required
 
-Real-device testing with two separate RIVOX accounts is required for registration, messaging, audio/video calls, network changes, and OTA delivery. Background push notifications, attachments, group messaging/calling, presence, blocking/reporting, and production privacy/security review remain future work.
+Real-device testing with two separate RIVOX accounts is required for registration, messaging, audio/video calls, network changes, and OTA delivery. Push notification registration and server-side call alerts are implemented, but delivery must be verified with real devices and valid Expo push credentials. Email/password and phone/password authentication are currently implemented; email OTP sign-in is not yet implemented. Photo/file attachments, voice messages, group messaging/calling, presence, blocking/reporting, and production privacy/security review remain future work. The primary owner role must be granted manually to the verified owner account through a trusted Supabase administration session; public signup does not grant owner privileges.

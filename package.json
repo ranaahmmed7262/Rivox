@@ -25,7 +25,8 @@
     "livekit-client": "^2.20.0",
     "aes-js": "3.1.2",
     "expo-secure-store": "~15.0.8",
-    "react-native-get-random-values": "1.11.0"
+    "react-native-get-random-values": "1.11.0",
+    "expo-notifications": "~0.32.17"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
