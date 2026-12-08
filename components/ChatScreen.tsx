@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform,
   SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -28,6 +28,34 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   const [activeCall, setActiveCall] = useState<RivoxCall | null>(null);
   const [activeCallName, setActiveCallName] = useState('RIVOX User');
   const [showProfile, setShowProfile] = useState(false);
+  const handledNotificationIds = useRef<Set<string>>(new Set());
+
+  const handleIncomingCallNotification = useCallback(async (response: Notifications.NotificationResponse | null) => {
+    if (!response) return;
+    const requestId = response.notification.request.identifier;
+    if (handledNotificationIds.current.has(requestId)) return;
+    handledNotificationIds.current.add(requestId);
+    const data = response.notification.request.content.data as { callId?: string };
+    if (!data?.callId) return;
+    try {
+      const { data: call, error } = await supabase.from('call_sessions')
+        .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
+        .eq('id', data.callId).eq('callee_id', userId).maybeSingle();
+      if (error) throw error;
+      if (!call || call.status !== 'ringing') return;
+      const { data: caller } = await supabase.from('profiles')
+        .select('display_name').eq('id', call.caller_id).maybeSingle();
+      Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
+        { text: 'Reject', style: 'destructive', onPress: () => updateRivoxCallStatus(call.id, 'rejected').catch(e => Alert.alert('RIVOX', e.message)) },
+        { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => {
+          setActiveCallName(caller?.display_name || 'RIVOX User');
+          setActiveCall(call as RivoxCall);
+        }).catch(e => Alert.alert('RIVOX', e.message)) },
+      ], { cancelable: false });
+    } catch (error) {
+      Alert.alert('RIVOX', error instanceof Error ? error.message : 'Could not open this call.');
+    }
+  }, [userId]);
 
   const loadThreads = useCallback(async () => {
     const { data: memberships, error } = await supabase
@@ -78,30 +106,12 @@ export default function ChatScreen({ userId, onSignOut }: { userId: string; onSi
   }, [userId]);
 
   useEffect(() => {
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener(async response => {
-      const data = response.notification.request.content.data as { callId?: string };
-      if (!data?.callId) return;
-      try {
-        const { data: call, error } = await supabase.from('call_sessions')
-          .select('id,conversation_id,caller_id,callee_id,call_type,status,created_at')
-          .eq('id', data.callId).eq('callee_id', userId).maybeSingle();
-        if (error) throw error;
-        if (!call || call.status !== 'ringing') return;
-        const { data: caller } = await supabase.from('profiles')
-          .select('display_name').eq('id', call.caller_id).maybeSingle();
-        Alert.alert('Incoming RIVOX call', (caller?.display_name || 'A RIVOX user') + ' is calling you.', [
-          { text: 'Reject', style: 'destructive', onPress: () => updateRivoxCallStatus(call.id, 'rejected').catch(e => Alert.alert('RIVOX', e.message)) },
-          { text: 'Accept', onPress: () => updateRivoxCallStatus(call.id, 'accepted').then(() => {
-            setActiveCallName(caller?.display_name || 'RIVOX User');
-            setActiveCall(call as RivoxCall);
-          }).catch(e => Alert.alert('RIVOX', e.message)) },
-        ], { cancelable: false });
-      } catch (error) {
-        Alert.alert('RIVOX', error instanceof Error ? error.message : 'Could not open this call.');
-      }
-    });
+    Notifications.getLastNotificationResponseAsync()
+      .then(handleIncomingCallNotification)
+      .catch(error => console.warn('Could not read the last RIVOX notification:', error));
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(handleIncomingCallNotification);
     return () => responseSubscription.remove();
-  }, [userId]);
+  }, [handleIncomingCallNotification]);
 
   useEffect(() => {
     let alive = true;
